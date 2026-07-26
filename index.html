@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Brain Tumor Detector</title>
+  <style>
+    /* ── Reset & Base ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px 60px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    header .icon { font-size: 3rem; display: block; margin-bottom: 8px; }
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #f0f6fc;
+    }
+    header p {
+      color: #8b949e;
+      margin-top: 6px;
+      font-size: 0.93rem;
+    }
+
+    /* ── Card ───────────────────────────────────────────────────────────── */
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 520px;
+      padding: 32px;
+    }
+
+    /* ── Upload Zone ────────────────────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed #30363d;
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: #58a6ff;
+      background: rgba(88,166,255,0.05);
+    }
+    .upload-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .upload-zone .upload-icon { font-size: 2.5rem; display: block; margin-bottom: 10px; }
+    .upload-zone .upload-text { color: #8b949e; font-size: 0.9rem; }
+    .upload-zone .upload-text span { color: #58a6ff; font-weight: 600; }
+
+    /* ── Preview ────────────────────────────────────────────────────────── */
+    #preview-wrap {
+      display: none;
+      margin-top: 20px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #30363d;
+      position: relative;
+    }
+    #preview-wrap img {
+      width: 100%;
+      display: block;
+      max-height: 280px;
+      object-fit: contain;
+      background: #0d1117;
+    }
+    #change-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(0,0,0,0.7);
+      color: #ccc;
+      border: 1px solid #444;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    #change-btn:hover { color: #fff; border-color: #888; }
+
+    /* ── Analyse Button ─────────────────────────────────────────────────── */
+    #analyse-btn {
+      display: none;
+      width: 100%;
+      margin-top: 20px;
+      padding: 14px;
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #analyse-btn:hover:not(:disabled) { background: #2ea043; }
+    #analyse-btn:disabled { background: #1c2a1d; color: #555; cursor: not-allowed; }
+
+    /* ── Spinner ────────────────────────────────────────────────────────── */
+    .spinner {
+      display: none;
+      margin: 24px auto 0;
+      width: 40px; height: 40px;
+      border: 4px solid #30363d;
+      border-top-color: #58a6ff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result Box ─────────────────────────────────────────────────────── */
+    #result-box {
+      display: none;
+      margin-top: 24px;
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      animation: fadeUp 0.4s ease;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    #result-box.tumor   { background: #2d1111; border: 1px solid #f85149; }
+    #result-box.no-tumor{ background: #0f2419; border: 1px solid #3fb950; }
+    #result-box.not-mri { background: #1c1f26; border: 1px solid #e3b341; }
+    #result-box.error   { background: #1c1f26; border: 1px solid #f0883e; }
+
+    #result-box .result-icon { font-size: 3rem; display: block; margin-bottom: 10px; }
+    #result-box .result-title {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    #result-box.tumor    .result-title { color: #f85149; }
+    #result-box.no-tumor .result-title { color: #3fb950; }
+    #result-box.not-mri  .result-title { color: #e3b341; }
+    #result-box.error    .result-title { color: #f0883e; }
+
+    #result-box .result-msg {
+      color: #c9d1d9;
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+    #result-box .confidence {
+      display: inline-block;
+      margin-top: 14px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 20px;
+      padding: 4px 14px;
+      font-size: 0.82rem;
+      color: #8b949e;
+    }
+
+    /* ── Try Again ───────────────────────────────────────────────────────── */
+    #try-again-btn {
+      display: none;
+      margin: 16px auto 0;
+      padding: 9px 22px;
+      background: transparent;
+      border: 1px solid #30363d;
+      color: #8b949e;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    #try-again-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    footer {
+      margin-top: 40px;
+      color: #484f58;
+      font-size: 0.78rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <span class="icon">🧠</span>
+    <h1>Brain Tumor Detector</h1>
+    <p>Upload a brain MRI scan — AI will analyse it for tumor presence.</p>
+  </header>
+
+  <div class="card">
+
+    <!-- Upload Zone -->
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" id="file-input" accept="image/*" />
+      <span class="upload-icon">📁</span>
+      <p class="upload-text">
+        Drag &amp; drop your MRI image here<br>
+        or <span>click to browse</span>
+      </p>
+    </div>
+
+    <!-- Image Preview -->
+    <div id="preview-wrap">
+      <img id="preview-img" src="" alt="Preview" />
+      <button id="change-btn">✕ Change</button>
+    </div>
+
+    <!-- Analyse Button -->
+    <button id="analyse-btn">🔬 Analyse MRI</button>
+
+    <!-- Spinner -->
+    <div class="spinner" id="spinner"></div>
+
+    <!-- Result -->
+    <div id="result-box">
+      <span class="result-icon" id="result-icon"></span>
+      <div class="result-title" id="result-title"></div>
+      <div class="result-msg"   id="result-msg"></div>
+      <span class="confidence"  id="result-conf" style="display:none"></span>
+    </div>
+
+    <!-- Try Again -->
+    <button id="try-again-btn">↩ Try another image</button>
+
+  </div>
+
+  <footer>
+    Powered by MobileNetV2 &nbsp;·&nbsp; For research & educational purposes only.<br>
+    Always consult a medical professional for clinical decisions.
+  </footer>
+
+  <script>
+    // ── Config ───────────────────────────────────────────────────────────────
+    const API_URL = "http://localhost:5000/predict";
+
+    // ── DOM refs ─────────────────────────────────────────────────────────────
+    const uploadZone  = document.getElementById("upload-zone");
+    const fileInput   = document.getElementById("file-input");
+    const previewWrap = document.getElementById("preview-wrap");
+    const previewImg  = document.getElementById("preview-img");
+    const changeBtn   = document.getElementById("change-btn");
+    const analyseBtn  = document.getElementById("analyse-btn");
+    const spinner     = document.getElementById("spinner");
+    const resultBox   = document.getElementById("result-box");
+    const resultIcon  = document.getElementById("result-icon");
+    const resultTitle = document.getElementById("result-title");
+    const resultMsg   = document.getElementById("result-msg");
+    const resultConf  = document.getElementById("result-conf");
+    const tryAgainBtn = document.getElementById("try-again-btn");
+
+    let selectedFile = null;
+
+    // ── Drag & Drop ──────────────────────────────────────────────────────────
+    uploadZone.addEventListener("dragover", e => {
+      e.preventDefault();
+      uploadZone.classList.add("dragover");
+    });
+    uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
+    uploadZone.addEventListener("drop", e => {
+      e.preventDefault();
+      uploadZone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith("image/")) handleFile(file);
+    });
+
+    // ── File Input ───────────────────────────────────────────────────────────
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = e => {
+        previewImg.src = e.target.result;
+        uploadZone.style.display = "none";
+        previewWrap.style.display = "block";
+        analyseBtn.style.display  = "block";
+        hideResult();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ── Change Image ─────────────────────────────────────────────────────────
+    changeBtn.addEventListener("click", reset);
+    tryAgainBtn.addEventListener("click", reset);
+
+    function reset() {
+      selectedFile = null;
+      fileInput.value = "";
+      previewImg.src = "";
+      uploadZone.style.display = "block";
+      previewWrap.style.display = "none";
+      analyseBtn.style.display  = "none";
+      tryAgainBtn.style.display = "none";
+      hideResult();
+    }
+
+    function hideResult() {
+      resultBox.style.display  = "none";
+      resultBox.className      = "";
+      spinner.style.display    = "none";
+    }
+
+    // ── Analyse ──────────────────────────────────────────────────────────────
+    analyseBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      analyseBtn.disabled      = true;
+      spinner.style.display    = "block";
+      resultBox.style.display  = "none";
+      tryAgainBtn.style.display = "none";
+
+      const formData = new FormData();
+      formData.append("image", selectedFile);
+
+      let data;
+      try {
+        const res = await fetch(API_URL, { method: "POST", body: formData });
+        data = await res.json();
+      } catch (err) {
+        data = { error: "Cannot connect to the backend. Make sure app.py is running on port 5000." };
+      }
+
+      spinner.style.display = "none";
+      analyseBtn.disabled   = false;
+      showResult(data);
+    });
+
+    // ── Show Result ──────────────────────────────────────────────────────────
+    const MESSAGES = {
+      tumor: {
+        icon:  "⚠️",
+        title: "Tumor Detected",
+        msg:   "Our AI has found signs of a tumor in this brain MRI scan. " +
+               "Please stay strong — early detection is a powerful advantage. " +
+               "This result should be reviewed by a qualified neurologist or radiologist as soon as possible. " +
+               "You're not alone in this. 💙",
+      },
+      no_tumor: {
+        icon:  "✅",
+        title: "No Tumor Found",
+        msg:   "Great news! The AI found no signs of a tumor in this scan. " +
+               "Your brain looks clear! 🎉 Keep taking care of yourself — " +
+               "regular checkups are always a good idea. Stay healthy! 🌿",
+      },
+      not_mri: {
+        icon:  "🤔",
+        title: "Not an MRI Image",
+        msg:   "Hmm, this doesn't look like a brain MRI scan. " +
+               "Please upload a proper grayscale brain MRI image for accurate analysis. " +
+               "Colorful or non-medical images can't be analysed here! 🧠",
+      },
+      error: {
+        icon:  "⚠️",
+        title: "Something Went Wrong",
+        msg:   "",
+      },
+    };
+
+    function showResult(data) {
+      resultBox.style.display = "block";
+      tryAgainBtn.style.display = "block";
+      resultConf.style.display = "none";
+      resultBox.className = "";
+
+      if (data.error) {
+        const m = MESSAGES.error;
+        resultIcon.textContent  = m.icon;
+        resultTitle.textContent = m.title;
+        resultMsg.textContent   = data.error;
+        resultBox.classList.add("error");
+        return;
+      }
+
+      const key = data.status === "tumor"    ? "tumor"
+                : data.status === "no_tumor" ? "no_tumor"
+                : "not_mri";
+
+      const m = MESSAGES[key];
+      resultIcon.textContent  = m.icon;
+      resultTitle.textContent = m.title;
+      resultMsg.textContent   = m.msg;
+      resultBox.classList.add(key === "no_tumor" ? "no-tumor" : key === "not_mri" ? "not-mri" : "tumor");
+
+      if (data.confidence !== undefined) {
+        resultConf.style.display = "inline-block";
+        resultConf.textContent   = `Model confidence: ${data.confidence}%`;
+      }
+    }
+  </script>
+</body>
+</html>
